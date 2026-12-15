@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Demo sală AR – Combinatorul</title>
+<meta name="claude:search" content="Demo de realitate augmentată pentru o sală de jocuri: un personaj 3D în trening și ochelari de soare stă în jurul jucătorului, iar telefonul se rotește ca să-l găsească. Atingi personajul și vorbești cu el ca ghid al sălii. Arată ca o scenă 3D peste camera telefonului sau peste o cameră virtuală întunecată.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14101f;--ink:#f4f1ff;--mute:#b9b2d6;--acc:#3ee6b0;--panel:rgba(20,16,31,.92)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif}
+button{font:inherit;min-height:44px;border-radius:12px;border:0;padding:0 18px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#cam,#gl{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#start{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:28px 22px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent 30%,#14101f 70%)}
+#start h1{font-weight:800;font-size:40px;line-height:1.05;margin:0}
+#start p{margin:0;color:var(--mute);max-width:34em}
+.pri{background:var(--acc);color:#06281d;font-weight:600}
+.sec{background:rgba(255,255,255,.12);color:var(--ink)}
+#hint{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:5;background:var(--panel);padding:8px 14px;border-radius:999px;font-size:14px;color:var(--mute);white-space:nowrap}
+#arrow{position:fixed;z-index:5;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:var(--acc);color:#06281d;display:none;align-items:center;justify-content:center;font-size:26px;font-weight:800}
+#bubble{position:fixed;z-index:6;max-width:220px;transform:translate(-50%,-100%);background:#fff;color:#1b1530;padding:10px 14px;border-radius:16px;font-size:15px;line-height:1.35;display:none;pointer-events:none}
+#bubble::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#fff}
+#chat{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-radius:20px 20px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));transform:translateY(110%);transition:transform .25s}
+#chat.on{transform:none}
+#chat header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#chat header b{font-weight:600}
+#log{max-height:32vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.m{padding:8px 12px;border-radius:14px;max-width:85%;font-size:15px;white-space:pre-wrap}
+.m.g{background:rgba(255,255,255,.1);align-self:flex-start}
+.m.u{background:var(--acc);color:#06281d;align-self:flex-end}
+#f{display:flex;gap:8px}
+#q{flex:1;font:16px Rubik,sans-serif;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:var(--ink);padding:0 12px}
+#note{font-size:13px;color:var(--mute);margin-top:8px}
+#game{position:fixed;inset:0;z-index:30;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px}
+</style>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="gl"></canvas>
+<div id="hint">Rotește telefonul ca să-l găsești</div>
+<div id="arrow" aria-hidden="true">›</div>
+<div id="bubble"></div>
+
+<div id="start">
+  <h1>Sala IQWIN, în jurul tău</h1>
+  <p>Ridică telefonul și rotește-te. Combinatorul te așteaptă undeva în sală. Atinge-l ca să vorbești cu el.</p>
+  <button class="pri" id="go">Pornește camera</button>
+  <button class="sec" id="prev">Previzualizare fără cameră</button>
+  <p id="err" style="font-size:14px"></p>
+</div>
+
+<section id="chat" aria-label="Conversație cu ghidul">
+  <header><b>Combinatorul · ghidul sălii</b><button class="sec" id="x" aria-label="Închide">✕</button></header>
+  <div id="log"></div>
+  <form id="f"><input id="q" placeholder="Ce jocuri sunt aici?" autocomplete="off"><button class="pri" id="send">Trimite</button></form>
+  <div id="note"></div>
+</section>
+
+<div id="game"><h2 style="margin:0;font-size:32px">Jocul pe ecran plin</h2><p style="color:var(--mute);margin:0">Aici s-ar deschide jocul IQWIN.</p><button class="pri" id="back">Înapoi în sală</button></div>
+
+<script>
+window.onerror=function(m){var e=document.getElementById('err');if(e)e.textContent='Eroare: '+m};
+function need(f){var e=document.getElementById('err');if(window[f])window[f]();else e.textContent='Scena 3D nu s-a încărcat încă. Verifică internetul și reîncarcă pagina.'}
+document.getElementById('go').onclick=function(){need('startCam')};
+document.getElementById('prev').onclick=function(){need('startPrev')};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('gl'),vid=$('cam');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();
+const C=new THREE.PerspectiveCamera(65,1,.05,100);
+S.add(new THREE.HemisphereLight(0xffffff,0x443355,1.1));
+const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(2,4,3);S.add(dl);
+const FL=-1.45;
+
+/* camera-less room */
+const room=new THREE.Group();
+const flo=new THREE.Mesh(new THREE.CircleGeometry(9,48),new THREE.MeshLambertMaterial({color:0x2a2140}));
+flo.rotation.x=-Math.PI/2;flo.position.y=FL;room.add(flo);
+const wall=new THREE.Mesh(new THREE.CylinderGeometry(9,9,6,48,1,true),new THREE.MeshLambertMaterial({color:0x1c1630,side:THREE.BackSide}));
+wall.position.y=FL+3;room.add(wall);
+for(let i=0;i<8;i++){const a=i/8*Math.PI*2,n=new THREE.Mesh(new THREE.BoxGeometry(1.6,.05,.05),new THREE.MeshBasicMaterial({color:i%2?0x3ee6b0:0xff5fa2}));n.position.set(Math.sin(a)*8.8,FL+2.4,-Math.cos(a)*8.8);n.rotation.y=-a;room.add(n)}
+S.add(room);
+
+/* Combinatorul */
+const M=c=>new THREE.MeshLambertMaterial({color:c});
+const suit=M(0x1d2b6b),wht=M(0xf2f2f2),skin=M(0xd9a27e),blk=M(0x111111),hair=M(0x2a1d14);
+const box=(w,h,d,m,x,y,z,p)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);(p||G).add(b);return b};
+const G=new THREE.Group();
+[-.11,.11].forEach(x=>{box(.16,.82,.18,suit,x,.5,0);box(.02,.8,.19,wht,x+(x<0?-.08:.08),.5,0);box(.18,.1,.28,wht,x,.05,.04)});
+box(.5,.62,.26,suit,0,1.22,0);box(.02,.6,.27,wht,0,1.22,.001);
+box(.52,.08,.27,wht,0,.93,0);
+const arm=(s)=>{const p=new THREE.Group();p.position.set(s*.33,1.48,0);G.add(p);box(.13,.6,.14,suit,0,-.28,0,p);box(.02,.58,.15,wht,s*.065,-.28,0,p);box(.11,.12,.12,skin,0,-.64,0,p);return p};
+const aL=arm(-1),aR=arm(1);
+box(.12,.1,.12,skin,0,1.58,0);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.17,24,16),skin);head.position.set(0,1.78,0);G.add(head);
+const cap=new THREE.Mesh(new THREE.SphereGeometry(.175,24,16,0,Math.PI*2,0,Math.PI/2.2),hair);cap.position.set(0,1.8,-.01);G.add(cap);
+box(.3,.07,.04,blk,0,1.8,.16);box(.11,.075,.03,M(0x2f3a4a),-.07,1.8,.18);box(.11,.075,.03,M(0x2f3a4a),.07,1.8,.18);
+const sh=new THREE.Mesh(new THREE.CircleGeometry(.4,24),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.35}));
+sh.rotation.x=-Math.PI/2;sh.position.y=.005;G.add(sh);
+
+/* TV stand next to him */
+const tv=new THREE.Group();
+box(.9,.5,.45,M(0x3a2d55),0,.25,0,tv);
+const scr=box(1.1,.65,.05,M(0x0a0a12),0,.9,0,tv);
+const glow=box(1,.56,.01,new THREE.MeshBasicMaterial({color:0x3ee6b0}),0,.9,.03,tv);
+tv.position.set(1.1,0,.2);tv.rotation.y=-.4;G.add(tv);
+
+const DIR=0;
+G.position.set(Math.sin(DIR)*3,FL,-Math.cos(DIR)*3);G.rotation.y=-DIR;
+S.add(G);
+const hit=[...G.children.filter(o=>o.isMesh&&!tv.children.includes(o))];
+
+/* look control */
+let mode='drag',yaw=0,pitch=0,dq=null,a0=null;
+const eu=new THREE.Euler(),q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),zq=new THREE.Quaternion(),Z=new THREE.Vector3(0,0,1);
+function onOri(e){if(e.alpha==null)return;if(a0==null)a0=e.alpha;const d=Math.PI/180;
+ eu.set(e.beta*d,(e.alpha-a0)*d,-e.gamma*d,'YXZ');dq=dq||new THREE.Quaternion();dq.setFromEuler(eu);dq.multiply(q1);
+ const o=(screen.orientation&&screen.orientation.angle||window.orientation||0)*d;dq.multiply(zq.setFromAxisAngle(Z,-o));}
+let px=null,py=null,moved=0;
+cv.addEventListener('pointerdown',e=>{px=e.clientX;py=e.clientY;moved=0});
+cv.addEventListener('pointermove',e=>{if(px==null||mode!=='drag')return;const dx=e.clientX-px,dy=e.clientY-py;moved+=Math.abs(dx)+Math.abs(dy);yaw+=dx*.005;pitch=Math.max(-1,Math.min(1,pitch+dy*.004));px=e.clientX;py=e.clientY});
+cv.addEventListener('pointerup',e=>{if(moved<10)tap(e.clientX,e.clientY);px=null});
+
+/* tap */
+const rc=new THREE.Raycaster(),v2=new THREE.Vector2();
+function tap(x,y){v2.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);rc.setFromCamera(v2,C);
+ if(rc.intersectObjects(tv.children).length){$('game').style.display='flex';return}
+ if(rc.intersectObjects(hit).length)openChat();}
+$('back').onclick=()=>{$('game').style.display='none';say('Gata? Mai încerci unul sau te plimbi prin sală?')};
+
+/* bubble + arrow */
+let bubT=0;const bub=$('bubble');
+function say(t){bub.textContent=t;bub.style.display='block';bubT=performance.now()+6000;wave=1}
+const tmp=new THREE.Vector3();let wave=0;
+function overlay(){tmp.set(0,2.15,0);G.localToWorld(tmp);const p=tmp.clone().project(C);
+ const behind=p.z>1,on=!behind&&Math.abs(p.x)<.9&&Math.abs(p.y)<.9;
+ const ar=$('arrow');$('hint').style.display=on?'none':'block';
+ if(on){ar.style.display='none'}else{let x=p.x,y=p.y;if(behind){x=-x;y=-y}const k=Math.max(Math.abs(x),Math.abs(y))||1;x/=k;y/=k;
+  ar.style.display='flex';ar.style.left=((x*.85+1)/2*innerWidth)+'px';ar.style.top=((-y*.85+1)/2*innerHeight)+'px';ar.style.transform='rotate('+Math.atan2(-y,x)+'rad)'}
+ if(bub.style.display==='block'){if(!on||performance.now()>bubT)bub.style.display=on?'none':bub.style.display;
+  bub.style.left=((p.x+1)/2*innerWidth)+'px';bub.style.top=((-p.y+1)/2*innerHeight)+'px';if(!on)bub.style.opacity=0;else bub.style.opacity=1}}
+
+/* loop */
+let greeted=false;
+function size(){R.setSize(innerWidth,innerHeight,false);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+function loop(t){requestAnimationFrame(loop);
+ if(mode==='gyro'&&dq)C.quaternion.copy(dq);else{C.rotation.set(0,0,0);C.rotateY(-yaw);C.rotateX(-pitch)}
+ const s=t/1000;G.children[0]&&(head.position.y=1.78+Math.sin(s*2)*.01);
+ aL.rotation.z=.08+Math.sin(s*1.6)*.03;
+ if(wave>0){wave-=.006;aR.rotation.z=-2.4-Math.sin(s*10)*.35}else aR.rotation.z=-.08-Math.sin(s*1.6)*.03;
+ glow.material.color.setHSL(.45+Math.sin(s)*.05,.8,.55);
+ R.render(S,C);overlay();
+ if(!greeted&&$('start').style.display==='none'){tmp.set(0,1.5,0);G.localToWorld(tmp);const p=tmp.project(C);if(p.z<1&&Math.abs(p.x)<.7){greeted=true;say('Salut, frate! Atinge-mă, că-ți arăt sala.')}}}
+requestAnimationFrame(loop);
+
+/* start */
+window.startCam=async()=>{
+ try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')throw 0}
+  addEventListener('deviceorientation',onOri);
+  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  vid.srcObject=st;room.visible=false;mode='gyro';$('start').style.display='none';
+  setTimeout(()=>{if(!dq){mode='drag';$('hint').textContent='Fără giroscop: trage cu degetul'}},1500);
+ }catch(e){$('err').textContent='Camera sau giroscopul nu sunt disponibile aici. Deschide pagina în Chrome sau Safari, pe o adresă https, ori folosește previzualizarea.'}};
+window.startPrev=()=>{$('start').style.display='none';$('hint').textContent='Trage cu degetul ca să te uiți în jur';yaw=2.2};
+
+/* chat */
+const log=$('log'),hist=[];
+const SYS='Ești Combinatorul, ghidul virtual al unei săli de jocuri IQWIN văzute în realitate augmentată. Personaj din folclorul urban românesc: trening și ochelari de soare, vorbești de cartier, cald și amuzant, fără vulgarități și fără jigniri. Răspunzi DOAR în română, scurt: 1–3 propoziții. Rolul tău: primești jucătorul, îi explici ce e în sală și îl îndrumi spre jocuri. Lângă tine e o măsuță cu televizor: dacă jucătorul o atinge, jocul se deschide pe ecran plin. Jocurile IQWIN sunt jocuri de îndemânare: rolele le oprește jucătorul, iar rezultatul ține de cum le oprește. În sală sunt mai multe jocuri, printre care Millionaire Crown și Brain Way. Reguli: nu promite câștiguri și nu spune că se pot câștiga bani; nu încuraja jocul fără pauză; nu ceri și nu reții date personale; dacă ești întrebat de altceva decât sala și jocurile, readuci discuția politicos la sală. Nu inventa reguli sau cifre pe care nu le știi: spune că detaliile sunt în regulamentul afișat.';
+let sample=null,tts=null;
+if(window.claude&&claude.use){claude.use('sample').then(s=>{sample=s}).catch(()=>{});claude.use('tts').then(t=>{tts=t}).catch(()=>{})}
+function add(t,c){const d=document.createElement('div');d.className='m '+c;d.textContent=t;log.appendChild(d);log.scrollTop=1e6;return d}
+function openChat(){$('chat').classList.add('on');if(!log.children.length){const g='Ce faci, șefu? Eu sunt Combinatorul. Te plimb prin sală și-ți zic tot ce trebuie. Întreabă-mă ceva.';add(g,'g');hist.push({role:'assistant',content:g});say('Hai, zi!')}
+ $('note').textContent=sample?'Răspunsurile vin de la AI. Conversația se șterge când închizi pagina.':'Mod demo: răspunsuri prestabilite. AI-ul merge în pagina publicată pe Claude.'}
+$('x').onclick=()=>$('chat').classList.remove('on');
+const canned=q=>{q=q.toLowerCase();
+ if(/joc|ce (e|este|ai)|sal/.test(q))return'Avem Millionaire Crown, Brain Way și încă câteva. Vezi televizorul de lângă mine? Atinge-l și intri direct în joc.';
+ if(/cum|merge|reguli/.test(q))return'Simplu: rolele se învârt, tu le oprești. Cine are ochi și reflexe, se descurcă. Restul e în regulamentul afișat.';
+ if(/castig|câștig|bani/.test(q))return'Aici nu-i despre câștig, frate. E despre cât de bun ești la oprit rolele. Distracție curată.';
+ return'Bună întrebare, dar eu mă pricep doar la sala asta. Zi-mi ce joc vrei să vezi.'};
+$('f').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;$('q').value='';add(q,'u');hist.push({role:'user',content:q});
+ const d=add('…','g');let a='';
+ try{if(sample){const msgs=hist.slice(-10).map((m,i,arr)=>i===0&&m.role==='assistant'?{role:'user',content:'(Jucătorul te-a atins.)'}:m);
+   msgs.unshift({role:'user',content:SYS+'\n\nConversația începe acum.'},{role:'assistant',content:'Am înțeles.'});
+   const fixed=[];msgs.forEach(m=>{if(fixed.length&&fixed[fixed.length-1].role===m.role)fixed[fixed.length-1].content+='\n'+m.content;else fixed.push({...m})});
+   const r=await sample(fixed,{modelTier:'quick',cache:false,onText:({text})=>{d.textContent=text}});a=r.text}
+  else{await new Promise(r=>setTimeout(r,500));a=canned(q)}}
+ catch(err){a=canned(q)}
+ d.textContent=a;hist.push({role:'assistant',content:a});say(a.length>90?a.slice(0,88)+'…':a);
+ if(tts)tts.speak(a,{language:'ro'}).catch(()=>{})};
+}
+</script>
+</body>
+</html>
