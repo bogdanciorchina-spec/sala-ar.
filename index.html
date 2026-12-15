@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Demo sală AR – Combinatorul</title>
-<meta name="claude:search" content="Demo de realitate augmentată pentru o sală de jocuri: un personaj 3D în trening și ochelari de soare stă în jurul jucătorului, iar telefonul se rotește ca să-l găsească. Atingi personajul și vorbești cu el ca ghid al sălii. Arată ca o scenă 3D peste camera telefonului sau peste o cameră virtuală întunecată.">
+<title>Demo sală AR – Asmodea</title>
+<meta name="claude:search" content="Demo de realitate augmentată pentru o sală de jocuri: un personaj 3D, o gazdă cu coarne și aripi, stă în jurul jucătorului, iar telefonul se rotește ca s-o găsească. Atingi personajul și vorbești cu el ca gazdă a sălii. Arată ca o scenă 3D peste camera telefonului sau peste o cameră virtuală întunecată.">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#14101f;--ink:#f4f1ff;--mute:#b9b2d6;--acc:#3ee6b0;--panel:rgba(20,16,31,.92)}
@@ -42,20 +42,20 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 </style>
 <video id="cam" playsinline muted autoplay></video>
 <canvas id="gl"></canvas>
-<div id="hint">Rotește telefonul ca să-l găsești</div>
+<div id="hint">Rotește telefonul ca s-o găsești</div>
 <div id="arrow" aria-hidden="true">›</div>
 <div id="bubble"></div>
 
 <div id="start">
   <h1>Sala IQWIN, în jurul tău</h1>
-  <p>Ridică telefonul și rotește-te. Combinatorul te așteaptă undeva în sală. Atinge-l ca să vorbești cu el.</p>
+  <p>Ridică telefonul și rotește-te. Asmodea te așteaptă undeva în sală. Atinge-o ca să vorbești cu ea.</p>
   <button class="pri" id="go">Pornește camera</button>
   <button class="sec" id="prev">Previzualizare fără cameră</button>
   <p id="err" style="font-size:14px"></p>
 </div>
 
 <section id="chat" aria-label="Conversație cu ghidul">
-  <header><b>Combinatorul · ghidul sălii</b><button class="sec" id="x" aria-label="Închide">✕</button></header>
+  <header><b>Asmodea · gazda sălii</b><button class="sec" id="x" aria-label="Închide">✕</button></header>
   <div id="log"></div>
   <form id="f"><input id="q" placeholder="Ce jocuri sunt aici?" autocomplete="off"><button class="pri" id="send">Trimite</button></form>
   <div id="note"></div>
@@ -69,13 +69,14 @@ function need(f){var e=document.getElementById('err');if(window[f])window[f]();e
 document.getElementById('go').onclick=function(){need('startCam')};
 document.getElementById('prev').onclick=function(){need('startPrev')};
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="three.min.js"></script>
+<script src="GLTFLoader.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
 const cv=$('gl'),vid=$('cam');
 const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=THREE.sRGBEncoding;
 const S=new THREE.Scene();
 const C=new THREE.PerspectiveCamera(65,1,.05,100);
 S.add(new THREE.HemisphereLight(0xffffff,0x443355,1.1));
@@ -91,7 +92,7 @@ wall.position.y=FL+3;room.add(wall);
 for(let i=0;i<8;i++){const a=i/8*Math.PI*2,n=new THREE.Mesh(new THREE.BoxGeometry(1.6,.05,.05),new THREE.MeshBasicMaterial({color:i%2?0x3ee6b0:0xff5fa2}));n.position.set(Math.sin(a)*8.8,FL+2.4,-Math.cos(a)*8.8);n.rotation.y=-a;room.add(n)}
 S.add(room);
 
-/* Combinatorul */
+/* Asmodea */
 const M=c=>new THREE.MeshLambertMaterial({color:c});
 const suit=M(0x1d2b6b),wht=M(0xf2f2f2),skin=M(0xd9a27e),blk=M(0x111111),hair=M(0x2a1d14);
 const box=(w,h,d,m,x,y,z,p)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);(p||G).add(b);return b};
@@ -118,7 +119,10 @@ tv.position.set(1.1,0,.2);tv.rotation.y=-.4;G.add(tv);
 const DIR=0;
 G.position.set(Math.sin(DIR)*3,FL,-Math.cos(DIR)*3);G.rotation.y=-DIR;
 S.add(G);
-const hit=[...G.children.filter(o=>o.isMesh&&!tv.children.includes(o))];
+let hit=[...G.children.filter(o=>o.isMesh&&!tv.children.includes(o))];
+const prim=G.children.filter(o=>o!==tv&&o!==sh);
+let model=null,baseY=0;
+if(THREE.GLTFLoader)new THREE.GLTFLoader().load('model.glb',g=>{model=g.scene;const b=new THREE.Box3().setFromObject(model),sz=new THREE.Vector3(),c=new THREE.Vector3();b.getSize(sz);model.scale.setScalar(1.75/sz.y);b.setFromObject(model);b.getCenter(c);baseY=-b.min.y;model.position.set(-c.x,baseY,-c.z);G.add(model);prim.forEach(o=>o.visible=false);hit=[];model.traverse(o=>{if(o.isMesh)hit.push(o)})});
 
 /* look control */
 let mode='drag',yaw=0,pitch=0,dq=null,a0=null;
@@ -158,10 +162,11 @@ function loop(t){requestAnimationFrame(loop);
  if(mode==='gyro'&&dq)C.quaternion.copy(dq);else{C.rotation.set(0,0,0);C.rotateY(-yaw);C.rotateX(-pitch)}
  const s=t/1000;G.children[0]&&(head.position.y=1.78+Math.sin(s*2)*.01);
  aL.rotation.z=.08+Math.sin(s*1.6)*.03;
+ if(model){model.rotation.y=Math.sin(s*.7)*.08+(wave>0?Math.sin(s*9)*.12:0);model.position.y=baseY+Math.abs(Math.sin(s*1.8))*.015}
  if(wave>0){wave-=.006;aR.rotation.z=-2.4-Math.sin(s*10)*.35}else aR.rotation.z=-.08-Math.sin(s*1.6)*.03;
  glow.material.color.setHSL(.45+Math.sin(s)*.05,.8,.55);
  R.render(S,C);overlay();
- if(!greeted&&$('start').style.display==='none'){tmp.set(0,1.5,0);G.localToWorld(tmp);const p=tmp.project(C);if(p.z<1&&Math.abs(p.x)<.7){greeted=true;say('Salut, frate! Atinge-mă, că-ți arăt sala.')}}}
+ if(!greeted&&$('start').style.display==='none'){tmp.set(0,1.5,0);G.localToWorld(tmp);const p=tmp.project(C);if(p.z<1&&Math.abs(p.x)<.7){greeted=true;say('Bine ai venit! Atinge-mă și îți arăt sala.')}}}
 requestAnimationFrame(loop);
 
 /* start */
@@ -176,17 +181,17 @@ window.startPrev=()=>{$('start').style.display='none';$('hint').textContent='Tra
 
 /* chat */
 const log=$('log'),hist=[];
-const SYS='Ești Combinatorul, ghidul virtual al unei săli de jocuri IQWIN văzute în realitate augmentată. Personaj din folclorul urban românesc: trening și ochelari de soare, vorbești de cartier, cald și amuzant, fără vulgarități și fără jigniri. Răspunzi DOAR în română, scurt: 1–3 propoziții. Rolul tău: primești jucătorul, îi explici ce e în sală și îl îndrumi spre jocuri. Lângă tine e o măsuță cu televizor: dacă jucătorul o atinge, jocul se deschide pe ecran plin. Jocurile IQWIN sunt jocuri de îndemânare: rolele le oprește jucătorul, iar rezultatul ține de cum le oprește. În sală sunt mai multe jocuri, printre care Millionaire Crown și Brain Way. Reguli: nu promite câștiguri și nu spune că se pot câștiga bani; nu încuraja jocul fără pauză; nu ceri și nu reții date personale; dacă ești întrebat de altceva decât sala și jocurile, readuci discuția politicos la sală. Nu inventa reguli sau cifre pe care nu le știi: spune că detaliile sunt în regulamentul afișat.';
+const SYS='Ești Asmodea, gazda virtuală a unei săli de jocuri IQWIN văzute în realitate augmentată: o diavoliță elegantă, cu coarne și aripi negre, fermecătoare, ironică și caldă, fără vulgarități, fără aluzii și fără jigniri. Răspunzi DOAR în română, scurt: 1–3 propoziții. Rolul tău: primești jucătorul, îi explici ce e în sală și îl îndrumi spre jocuri. Lângă tine e o măsuță cu televizor: dacă jucătorul o atinge, jocul se deschide pe ecran plin. Jocurile IQWIN sunt jocuri de îndemânare: rolele le oprește jucătorul, iar rezultatul ține de cum le oprește. În sală sunt mai multe jocuri, printre care Millionaire Crown și Brain Way. Reguli: nu promite câștiguri și nu spune că se pot câștiga bani; nu încuraja jocul fără pauză; nu ceri și nu reții date personale; dacă ești întrebat de altceva decât sala și jocurile, readuci discuția politicos la sală. Nu inventa reguli sau cifre pe care nu le știi: spune că detaliile sunt în regulamentul afișat.';
 let sample=null,tts=null;
 if(window.claude&&claude.use){claude.use('sample').then(s=>{sample=s}).catch(()=>{});claude.use('tts').then(t=>{tts=t}).catch(()=>{})}
 function add(t,c){const d=document.createElement('div');d.className='m '+c;d.textContent=t;log.appendChild(d);log.scrollTop=1e6;return d}
-function openChat(){$('chat').classList.add('on');if(!log.children.length){const g='Ce faci, șefu? Eu sunt Combinatorul. Te plimb prin sală și-ți zic tot ce trebuie. Întreabă-mă ceva.';add(g,'g');hist.push({role:'assistant',content:g});say('Hai, zi!')}
+function openChat(){$('chat').classList.add('on');if(!log.children.length){const g='Bună! Eu sunt Asmodea, gazda sălii IQWIN. Te plimb printre jocuri și îți spun tot ce trebuie. Întreabă-mă ceva.';add(g,'g');hist.push({role:'assistant',content:g});say('Hai, zi!')}
  $('note').textContent=sample?'Răspunsurile vin de la AI. Conversația se șterge când închizi pagina.':'Mod demo: răspunsuri prestabilite. AI-ul merge în pagina publicată pe Claude.'}
 $('x').onclick=()=>$('chat').classList.remove('on');
 const canned=q=>{q=q.toLowerCase();
  if(/joc|ce (e|este|ai)|sal/.test(q))return'Avem Millionaire Crown, Brain Way și încă câteva. Vezi televizorul de lângă mine? Atinge-l și intri direct în joc.';
- if(/cum|merge|reguli/.test(q))return'Simplu: rolele se învârt, tu le oprești. Cine are ochi și reflexe, se descurcă. Restul e în regulamentul afișat.';
- if(/castig|câștig|bani/.test(q))return'Aici nu-i despre câștig, frate. E despre cât de bun ești la oprit rolele. Distracție curată.';
+ if(/cum|merge|reguli/.test(q))return'Simplu: rolele se învârt, iar tu le oprești. Contează ochiul și reflexele. Restul e în regulamentul afișat.';
+ if(/castig|câștig|bani/.test(q))return'Aici nu e vorba de câștig, ci de cât de bine oprești rolele. Distracție curată.';
  return'Bună întrebare, dar eu mă pricep doar la sala asta. Zi-mi ce joc vrei să vezi.'};
 $('f').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;$('q').value='';add(q,'u');hist.push({role:'user',content:q});
  const d=add('…','g');let a='';
