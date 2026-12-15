@@ -122,7 +122,8 @@ S.add(G);
 let hit=[...G.children.filter(o=>o.isMesh&&!tv.children.includes(o))];
 const prim=G.children.filter(o=>o!==tv&&o!==sh);
 let model=null,baseY=0;
-if(THREE.GLTFLoader)new THREE.GLTFLoader().load('model.glb',g=>{model=g.scene;const b=new THREE.Box3().setFromObject(model),sz=new THREE.Vector3(),c=new THREE.Vector3();b.getSize(sz);model.scale.setScalar(1.75/sz.y);b.setFromObject(model);b.getCenter(c);baseY=-b.min.y;model.position.set(-c.x,baseY,-c.z);G.add(model);prim.forEach(o=>o.visible=false);hit=[];model.traverse(o=>{if(o.isMesh)hit.push(o)})});
+if(THREE.GLTFLoader)new THREE.GLTFLoader().load('model.glb',g=>{model=g.scene;const b=new THREE.Box3().setFromObject(model),sz=new THREE.Vector3(),c=new THREE.Vector3();b.getSize(sz);model.scale.setScalar(1.75/sz.y);b.setFromObject(model);b.getCenter(c);baseY=-b.min.y;model.position.set(-c.x,baseY,-c.z);G.add(model);prim.forEach(o=>o.visible=false);hit=[];model.traverse(o=>{if(o.isMesh)hit.push(o)})},undefined,e=>{$('err').textContent='Modelul 3D nu s-a încărcat: '+(e&&e.message||e)});
+else $('err').textContent='Lipsește încărcătorul de modele (GLTFLoader).';
 
 /* look control */
 let mode='drag',yaw=0,pitch=0,dq=null,a0=null;
